@@ -1,5 +1,6 @@
 import { FaceitError, type Faceit, type Game, type Match, type Player } from './faceit.ts';
 import type { EloSpan, Store } from './store.ts';
+import { midnight } from './time.ts';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -59,12 +60,12 @@ export function eloAt(
 }
 
 async function findPlayer(faceit: Faceit, store: Store, nickname: string): Promise<Player> {
-  const known = store.playerByNickname(nickname, { ignoreCase: false });
+  const known = await store.playerByNickname(nickname, { ignoreCase: false });
   if (known) return faceit.playerById(known.id);
   try {
     return await faceit.playerByNickname(nickname);
   } catch (error) {
-    const similar = store.playerByNickname(nickname, { ignoreCase: true });
+    const similar = await store.playerByNickname(nickname, { ignoreCase: true });
     if (similar && error instanceof FaceitError && error.kind === 'not-found') {
       return faceit.playerById(similar.id);
     }
@@ -92,28 +93,28 @@ export async function summarize(
   now = Date.now(),
 ): Promise<Summary> {
   const player = await findPlayer(faceit, store, nickname);
-  store.recordElo(player, now);
-  store.recordLookup(userId, player.id, now);
+  await store.recordElo([{ player, at: now }]);
+  await store.recordLookup(userId, player.id, now);
 
   const period: Period = PERIODS[periodName];
   let cutoff: number;
+  let latest: Match[] = [];
   if ('duration' in period) {
     cutoff = now - period.duration;
   } else if ('days' in period) {
-    // Midnight on this computer's clock. Not a multiple of 24 hours when the clocks change.
-    const start = new Date(now);
-    start.setHours(0, 0, 0, 0);
-    start.setDate(start.getDate() - period.days);
-    cutoff = start.getTime() - 1;
+    cutoff = midnight(now, period.days) - 1;
   } else {
     // Start just before the oldest of these matches finished.
-    const oldestMatch = (await faceit.latestMatches(player.id, period.matches, now)).at(-1);
+    latest = await faceit.latestMatches(player.id, period.matches, now);
+    const oldestMatch = latest[period.matches - 1] ?? latest.at(-1);
     cutoff = (oldestMatch?.finishedAt ?? now) - 1;
   }
-  const spans = store.spansAround(player.id, cutoff);
+  const spans = await store.spansAround(player.id, cutoff);
   if (spans.before && spans.before.lastSeen < cutoff - MAX_LOOKBACK) spans.before = undefined;
   const oldest = Math.min(cutoff, spans.before?.lastSeen ?? cutoff);
-  const matches = await faceit.matches(player.id, oldest - MATCH_MARGIN, now);
+  // Reading a match history takes most of the 10 ms that Cloudflare allows, so avoid doing it twice.
+  const reachesBack = (latest.at(-1)?.finishedAt ?? Infinity) <= oldest;
+  const matches = reachesBack ? latest : await faceit.matches(player.id, oldest - MATCH_MARGIN, now);
 
   const recent = matches.filter((m) => m.finishedAt > cutoff).sort((a, b) => b.finishedAt - a.finishedAt);
   const games = recent.length > 0 ? await findGames(faceit, player.id, cutoff - MATCH_MARGIN, now) : new Map<string, Game[]>();

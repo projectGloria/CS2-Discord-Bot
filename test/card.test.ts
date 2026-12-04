@@ -4,6 +4,9 @@ import { CAT_GIFS, summaryCards } from '../src/card.ts';
 import type { Game } from '../src/faceit.ts';
 import type { Summary } from '../src/summary.ts';
 
+/** A moment in Istanbul, whose clock is 3 hours ahead of UTC. `month` starts at 0. */
+const time = (year: number, month: number, day: number, hour = 0) => Date.UTC(year, month, day, hour - 3);
+
 const icons = new Map([
   ['de_dust2', '<:de_dust2:1234567890123456789>'],
   ['blank', '<:blank:1>'],
@@ -21,16 +24,16 @@ const won: Game = { ...lost, map: 'de_dust2', won: true, roundsWon: 13, rounds: 
 const base: Summary = {
   nickname: 'a_b_',
   period: 'week',
-  from: new Date(2026, 10, 27).getTime(),
-  to: new Date(2026, 11, 4, 2).getTime(),
+  from: time(2026, 10, 27),
+  to: time(2026, 11, 4, 2),
   elo: 1043,
   level: 4,
   country: 'ee',
   region: 'EU',
   matches: [
-    { id: '1-a', finishedAt: new Date(2026, 10, 14).getTime(), won: false, games: [lost] },
-    { id: '1-b', finishedAt: new Date(2026, 10, 14).getTime(), won: true, games: [won] },
-    { id: '1-c', finishedAt: new Date(2026, 10, 14).getTime(), won: false, games: [] },
+    { id: '1-a', finishedAt: time(2026, 10, 14), won: false, games: [lost] },
+    { id: '1-b', finishedAt: time(2026, 10, 14), won: true, games: [won] },
+    { id: '1-c', finishedAt: time(2026, 10, 14), won: false, games: [] },
   ],
   eloChange: -29,
   estimated: true,
@@ -43,7 +46,7 @@ interface Part {
 }
 
 /** Each card's texts in order, its pictures, and how many parts Discord counts. */
-const renderAll = (summary: Summary) => summaryCards(summary, icons, () => 0).map((c) => read(c.toJSON()));
+const renderAll = (summary: Summary) => summaryCards(summary, icons, () => 0).map(read);
 
 function render(summary: Summary) {
   const [card, ...more] = renderAll(summary);
@@ -86,7 +89,7 @@ test('a loss shows a cat, and the name and matches are links', () => {
 });
 
 test('a gain has no cat, and many matches are added up by map', () => {
-  const matches = [...Array(20).fill({ id: '1-b', finishedAt: new Date(2026, 10, 14).getTime(), won: true, games: [won] }), ...Array(10).fill({ id: '1-a', finishedAt: new Date(2026, 10, 14).getTime(), won: false, games: [lost] })];
+  const matches = [...Array(20).fill({ id: '1-b', finishedAt: time(2026, 10, 14), won: true, games: [won] }), ...Array(10).fill({ id: '1-a', finishedAt: time(2026, 10, 14), won: false, games: [lost] })];
   const summary = { ...base, matches, eloChange: 30, estimated: false };
   const [first, second, ...more] = renderAll(summary);
   assert.ok(first && second);
@@ -116,12 +119,12 @@ test('the largest cards stay within the Discord limits', () => {
   const realIcons = new Map(names.map((name) => [name, `<:_:${id}>`]));
   const matches = Array.from({ length: 50 }, (_, i) => ({
     id: '1-b455767c-13f8-4c1e-bae4-698e490c82f7',
-    finishedAt: new Date(2026, 10, 14).getTime(),
+    finishedAt: time(2026, 10, 14),
     won: false,
     games: [{ ...lost, map: i < 30 ? 'de_overpass' : (maps[i % 9] ?? ''), roundsWon: 11, rounds: 24 }],
   }));
   const summary = { ...base, nickname: 'Twelve_chars', level: 10, eloChange: -116, avatar: 'https://example.com/me.png', matches };
-  const cards = summaryCards(summary, realIcons).map((c) => c.toJSON());
+  const cards = summaryCards(summary, realIcons);
   assert.equal(cards.length, 2);
   for (const card of cards) {
     assert.ok(read(card).parts <= 40);
@@ -132,10 +135,10 @@ test('the largest cards stay within the Discord limits', () => {
 });
 
 test('dates show one day once, and years only when they differ', () => {
-  const dates = (from: Date, to: Date) =>
-    render({ ...base, from: from.getTime(), to: to.getTime() }).texts[0]?.split('\n')[2];
-  assert.equal(dates(new Date(2026, 11, 4, 1), new Date(2026, 11, 4, 2)), '**Last 7 days** · 4 Dec');
-  assert.equal(dates(new Date(2026, 11, 20), new Date(2027, 0, 3)), '**Last 7 days** · 20 Dec 2026 - 3 Jan 2027');
+  const dates = (from: number, to: number) =>
+    render({ ...base, from, to }).texts[0]?.split('\n')[2];
+  assert.equal(dates(time(2026, 11, 4, 1), time(2026, 11, 4, 2)), '**Last 7 days** · 4 Dec');
+  assert.equal(dates(time(2026, 11, 20), time(2027, 0, 3)), '**Last 7 days** · 20 Dec 2026 - 3 Jan 2027');
 });
 
 test('the flag and region are left out when unknown', () => {

@@ -7,13 +7,11 @@
     "node": ">=24"
   },
   "scripts": {
-    "start": "node --env-file-if-exists=.env src/index.ts",
+    "setup": "node --env-file-if-exists=.env scripts/setup.ts",
+    "deploy": "npx -y wrangler@4 deploy",
     "check": "node --env-file-if-exists=.env scripts/check-faceit.ts",
     "test": "node --test \"test/*.test.ts\"",
     "typecheck": "tsc"
-  },
-  "dependencies": {
-    "discord.js": "^14.28.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

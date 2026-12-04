@@ -1,14 +1,14 @@
-import {
-  ContainerBuilder,
-  escapeMarkdown,
-  SectionBuilder,
-  SeparatorBuilder,
-  TextDisplayBuilder,
-  ThumbnailBuilder,
-} from 'discord.js';
+import { escapeMarkdown, type Card, type Text } from './discord.ts';
 import type { Game } from './faceit.ts';
-import type { Icons } from './icons.ts';
 import { PERIODS, type Summary } from './summary.ts';
+import { TIME_ZONE } from './time.ts';
+
+/**
+ * Emoji text by picture name: maps such as `de_nuke`, the `win` and `loss` badges, colored round counts such as
+ * `win_13` and `loss_8`, FACEIT levels such as `level_4`, parts of Elo changes such as `minus_8`, `minus_last_7` and
+ * `minus_end_16`, and `blank`, an invisible spacer.
+ */
+export type Icons = ReadonlyMap<string, string>;
 
 const GREEN = 0x2ecc71;
 const RED = 0xe74c3c;
@@ -58,19 +58,18 @@ function flag(country = ''): string {
   return String.fromCodePoint(...[...country.toUpperCase()].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 65));
 }
 
+// Making these is slow, so they are only made once.
+const dayFormat = new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, day: 'numeric', month: 'short' });
+const yearFormat = new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, year: 'numeric' });
+
 /** Such as "4 Dec". */
-const shortDate = (time: number) =>
-  new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(time).replace('Sept', 'Sep');
+const shortDate = (time: number) => dayFormat.format(time).replace('Sept', 'Sep');
 
 /** Such as "27 Nov - 4 Dec", with years only when they differ. */
 function dateRange(from: number, to: number): string {
-  const sameYear = new Date(from).getFullYear() === new Date(to).getFullYear();
-  const format = new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: sameYear ? undefined : 'numeric',
-  });
-  const [start, end] = [format.format(from), format.format(to)];
+  const sameYear = yearFormat.format(from) === yearFormat.format(to);
+  const date = (time: number) => `${dayFormat.format(time)}${sameYear ? '' : ` ${yearFormat.format(time)}`}`;
+  const [start, end] = [date(from), date(to)];
   return start === end ? start : `${start} - ${end}`;
 }
 
@@ -252,32 +251,31 @@ function totals(s: Summary, games: Game[], layout: Layout): string {
   return codeBlock(lines.join('\n'));
 }
 
-const textPart = (content: string) => new TextDisplayBuilder().setContent(content);
+const textPart = (content: string): Text => ({ type: 10, content });
 
 /** Adds text, with a picture to its right if there is one. A picture description would put an "ALT" badge on it. */
-function addText(card: ContainerBuilder, content: string, picture?: string): void {
-  if (!picture) {
-    card.addTextDisplayComponents(textPart(content));
-    return;
-  }
-  card.addSectionComponents(
-    new SectionBuilder()
-      .addTextDisplayComponents(textPart(content))
-      .setThumbnailAccessory(new ThumbnailBuilder().setURL(picture)),
+function addText(card: Card, content: string, picture?: string): void {
+  const text = textPart(content);
+  card.components.push(
+    picture ? { type: 9, components: [text], accessory: { type: 11, media: { url: picture } } } : text,
   );
 }
 
+const addSeparator = (card: Card) => card.components.push({ type: 14 });
+
 /** Adds a list. Each line is its own part, because Discord puts a small gap between parts. */
-const addList = (card: ContainerBuilder, title: string, lines: string[]) =>
-  card.addTextDisplayComponents([title, ...lines].map(textPart));
+const addList = (card: Card, title: string, lines: string[]) =>
+  card.components.push(...[title, ...lines].map(textPart));
 
 /** The reply to /faceit: one or two cards, each for its own message, colored by whether Elo went up or down. */
-export function summaryCards(s: Summary, icons: Icons, random = Math.random): ContainerBuilder[] {
+export function summaryCards(s: Summary, icons: Icons, random = Math.random): Card[] {
   const period = PERIODS[s.period].label;
   const profile = `https://www.faceit.com/en/players/${encodeURIComponent(s.nickname)}`;
   const level = s.level ? (icons.get(`level_${s.level}`) ?? `Level ${s.level}`) : '';
   const details = [flag(s.country), escapeMarkdown(s.region ?? ''), level, `**${s.elo}**`].filter(Boolean).join(gap(0.75));
-  const card = new ContainerBuilder();
+  const color = s.eloChange > 0 ? GREEN : s.eloChange < 0 ? RED : GRAY;
+  const newCard = (): Card => ({ type: 17, accent_color: color, components: [] });
+  const card = newCard();
   addText(
     card,
     [
@@ -290,28 +288,31 @@ export function summaryCards(s: Summary, icons: Icons, random = Math.random): Co
   );
   if (s.matches.length === 0) {
     addText(card, '### No matches');
-    return [card.setAccentColor(GRAY)];
+    return [{ ...card, accent_color: GRAY }];
   }
 
-  card.addSeparatorComponents(new SeparatorBuilder());
+  addSeparator(card);
   const cat = CAT_GIFS[Math.floor(random() * CAT_GIFS.length)];
   addText(card, eloText(s, icons), s.eloChange < 0 ? cat : undefined);
-  card.addSeparatorComponents(new SeparatorBuilder());
+  addSeparator(card);
   const games = s.matches.flatMap((m) => m.games);
   const layout = games.length > MAX_NARROW_MATCHES ? WIDE : NARROW;
   addText(card, totals(s, games, layout));
   if (layout.wide) {
-    card.addSeparatorComponents(new SeparatorBuilder());
+    addSeparator(card);
     addList(card, listTitle('By map', 'maps', layout, icons), mapLines(games, icons).slice(0, MAX_MAPS));
   }
   const lines = matchLines(s.matches, layout, icons);
   const matchTitle = (title: string) => listTitle(title, 'matches', layout, icons);
   const title = lines.length > MAX_MATCHES ? `Latest ${MAX_MATCHES} matches` : 'Matches';
-  card.addSeparatorComponents(new SeparatorBuilder());
+  addSeparator(card);
   addList(card, matchTitle(title), lines.slice(0, FIRST_CARD_MATCHES));
   const cards = [card];
   const earlier = lines.slice(FIRST_CARD_MATCHES, MAX_MATCHES);
-  if (earlier.length > 0) cards.push(addList(new ContainerBuilder(), matchTitle('Earlier matches'), earlier));
-  const color = s.eloChange > 0 ? GREEN : s.eloChange < 0 ? RED : GRAY;
-  return cards.map((c) => c.setAccentColor(color));
+  if (earlier.length > 0) {
+    const second = newCard();
+    addList(second, matchTitle('Earlier matches'), earlier);
+    cards.push(second);
+  }
+  return cards;
 }

@@ -1,37 +1,38 @@
-import {
-  escapeMarkdown,
-  MessageFlags,
-  SlashCommandBuilder,
-  type AutocompleteInteraction,
-  type ChatInputCommandInteraction,
-} from 'discord.js';
-import { summaryCards } from './card.ts';
+import { summaryCards, type Icons } from './card.ts';
+import { COMPONENTS_V2, EPHEMERAL, escapeMarkdown, type Interaction, type Reply } from './discord.ts';
 import { FaceitError, type Faceit } from './faceit.ts';
-import type { Icons } from './icons.ts';
 import type { Store } from './store.ts';
 import { PERIODS, summarize, type PeriodName, type Summary } from './summary.ts';
 
-export const command = new SlashCommandBuilder()
-  .setName('faceit')
-  .setDescription("Summarize a player's recent CS2 matches")
-  .addStringOption((option) =>
-    option
-      .setName('player')
-      .setDescription('FACEIT nickname')
-      .setRequired(true)
-      .setMaxLength(50)
-      .setAutocomplete(true),
-  )
-  .addStringOption((option) =>
-    option
-      .setName('period')
-      .setDescription('Defaults to the last 24 hours')
-      .addChoices(Object.entries(PERIODS).map(([value, { label }]) => ({ name: label, value }))),
-  );
+/** What `npm run setup` tells Discord about the command. Option type 3 is text. */
+export const command = {
+  name: 'faceit',
+  description: "Summarize a player's recent CS2 matches",
+  options: [
+    {
+      type: 3,
+      name: 'player',
+      description: 'FACEIT nickname',
+      required: true,
+      max_length: 50,
+      autocomplete: true,
+    },
+    {
+      type: 3,
+      name: 'period',
+      description: 'Defaults to the last 24 hours',
+      choices: Object.entries(PERIODS).map(([value, { label }]) => ({ name: label, value })),
+    },
+  ],
+};
 
-export async function autocomplete(interaction: AutocompleteInteraction, store: Store): Promise<void> {
-  const names = store.suggest(interaction.user.id, interaction.options.getFocused().trim());
-  await interaction.respond(names.map((name) => ({ name, value: name })));
+const option = (interaction: Interaction, name: string) =>
+  interaction.data?.options?.find((o) => o.name === name)?.value;
+const userId = (interaction: Interaction) => (interaction.member?.user ?? interaction.user)?.id ?? '';
+
+export async function suggestions(interaction: Interaction, store: Store): Promise<{ name: string; value: string }[]> {
+  const names = await store.suggest(userId(interaction), (option(interaction, 'player') ?? '').trim());
+  return names.map((name) => ({ name, value: name }));
 }
 
 function errorMessage(error: unknown, nickname: string): string {
@@ -52,30 +53,28 @@ function errorMessage(error: unknown, nickname: string): string {
   }
 }
 
+/** Answers /faceit, after Discord was told that the answer comes later. */
 export async function execute(
-  interaction: ChatInputCommandInteraction,
+  interaction: Interaction,
+  reply: Reply,
   faceit: Faceit,
   store: Store,
-  icons: Promise<Icons>,
+  icons: Icons,
 ): Promise<void> {
-  const nickname = interaction.options.getString('player', true).trim();
+  const nickname = (option(interaction, 'player') ?? '').trim();
   // Discord only accepts the choices listed above.
-  const period = (interaction.options.getString('period') ?? 'today') as PeriodName;
-  await interaction.deferReply();
+  const period = (option(interaction, 'period') ?? 'today') as PeriodName;
   let summary: Summary;
   try {
-    summary = await summarize(faceit, store, nickname, interaction.user.id, period);
+    summary = await summarize(faceit, store, nickname, userId(interaction), period);
   } catch (error) {
     console.error(`/faceit ${nickname} failed:`, error);
-    // The deferred reply is public, so replace it with a message only the user sees.
-    await interaction.deleteReply();
-    await interaction.followUp({ content: errorMessage(error, nickname), flags: MessageFlags.Ephemeral });
+    // The message that says the bot is thinking is public, so replace it with one only the user sees.
+    await reply.delete();
+    await reply.followUp({ content: errorMessage(error, nickname), flags: EPHEMERAL });
     return;
   }
-  const [card, ...more] = summaryCards(summary, await icons).map((c) => ({
-    components: [c],
-    flags: MessageFlags.IsComponentsV2 as const,
-  }));
-  if (card) await interaction.editReply(card);
-  for (const next of more) await interaction.followUp(next);
+  const [card, ...more] = summaryCards(summary, icons).map((c) => ({ components: [c], flags: COMPONENTS_V2 }));
+  if (card) await reply.edit(card);
+  for (const next of more) await reply.followUp(next);
 }

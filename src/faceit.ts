@@ -130,10 +130,10 @@ export class Faceit {
     return this.#history(playerId, from, to, Infinity);
   }
 
-  /** The player's latest `count` CS2 matches with a result, newest first. */
+  /** The player's latest CS2 matches with a result, newest first: `count` or more, if there are that many. */
   async latestMatches(playerId: string, count: number, now: number): Promise<Match[]> {
     const matches = await this.#history(playerId, 0, now, count);
-    return matches.sort((a, b) => b.finishedAt - a.finishedAt).slice(0, count);
+    return matches.sort((a, b) => b.finishedAt - a.finishedAt);
   }
 
   /** FACEIT returns the newest matches first, so this can stop once it has `enough`. */

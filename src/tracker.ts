@@ -1,36 +1,18 @@
-import { setTimeout as sleep } from 'node:timers/promises';
-import { FaceitError, type Faceit } from './faceit.ts';
+import { FaceitError, type Faceit, type Player } from './faceit.ts';
 import type { Store } from './store.ts';
 
-const MAX_DELAY = 60 * 60 * 1000;
-
-/** Saves every known player's current Elo once. Returns false if FACEIT asked us to slow down. */
-export async function checkAll(faceit: Faceit, store: Store, signal?: AbortSignal): Promise<boolean> {
-  for (const { id, nickname } of store.players()) {
-    if (signal?.aborted) break;
+/** Saves the current Elo of up to `limit` known players, starting with those whose last check is longest ago. */
+export async function checkElo(faceit: Faceit, store: Store, limit: number, now = Date.now): Promise<void> {
+  const seen: { player: Player; at: number }[] = [];
+  for (const { id, nickname } of await store.nextToCheck(limit, now())) {
     try {
       const player = await faceit.playerById(id);
-      if (signal?.aborted) break;
-      store.recordElo(player, Date.now());
+      seen.push({ player, at: now() });
     } catch (error) {
       console.warn(`Could not check ${nickname}: ${error instanceof Error ? error.message : error}`);
-      if (error instanceof FaceitError && error.kind === 'rate-limited') return false;
+      // Asking for more would only make it worse. The next round is soon.
+      if (error instanceof FaceitError && error.kind === 'rate-limited') break;
     }
   }
-  return true;
-}
-
-/** Runs checkAll every `interval` ms until aborted, waiting longer while rate limited. */
-export async function runTracker(
-  faceit: Faceit,
-  store: Store,
-  interval: number,
-  signal: AbortSignal,
-): Promise<void> {
-  let delay = interval;
-  while (!signal.aborted) {
-    const ok = await checkAll(faceit, store, signal);
-    delay = ok ? interval : Math.max(interval, Math.min(delay * 2, MAX_DELAY));
-    await sleep(delay, undefined, { signal }).catch(() => {});
-  }
+  await store.recordElo(seen);
 }

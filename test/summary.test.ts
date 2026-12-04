@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { FaceitError, type Faceit, type Game, type Match } from '../src/faceit.ts';
 import { Store } from '../src/store.ts';
 import { eloAt, summarize, type Summary } from '../src/summary.ts';
+import { emptyDatabase } from './database.ts';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -49,9 +50,9 @@ test('eloAt uses a saved value only when no match could have changed it', () => 
 });
 
 test('counts matches by finish time and reports the Elo change', async () => {
-  const store = new Store(':memory:', 15 * MINUTE);
-  store.recordElo({ ...me, elo: 1040 }, CUTOFF - 5 * MINUTE);
-  store.recordElo({ ...me, elo: 1040 }, CUTOFF + 5 * MINUTE);
+  const store = new Store(emptyDatabase(), 15 * MINUTE);
+  await store.recordElo([{ player: { ...me, elo: 1040 }, at: CUTOFF - 5 * MINUTE }]);
+  await store.recordElo([{ player: { ...me, elo: 1040 }, at: CUTOFF + 5 * MINUTE }]);
   const matches = [
     match(CUTOFF - HOUR, true),
     match(CUTOFF + 10 * MINUTE),
@@ -63,48 +64,43 @@ test('counts matches by finish time and reports the Elo change', async () => {
   const summary = await summarize(fakeFaceit(1010, matches), store, 'Nihil-', 'u', 'today', NOW);
   assert.equal(brief(summary), '2W 3L, -30, now 1010');
   assert.deepEqual(summary.matches.map((m) => m.won), [false, true, false, true, false], 'newest first');
-  assert.deepEqual(store.suggest('u', ''), ['Nihil-']);
-  store.close();
+  assert.deepEqual(await store.suggest('u', ''), ['Nihil-']);
 });
 
 test('a match during a long outage before the cutoff is noticed', async () => {
-  const store = new Store(':memory:', 15 * MINUTE);
-  store.recordElo({ ...me, elo: 1000 }, CUTOFF - 48 * HOUR);
+  const store = new Store(emptyDatabase(), 15 * MINUTE);
+  await store.recordElo([{ player: { ...me, elo: 1000 }, at: CUTOFF - 48 * HOUR }]);
   const matches = [match(CUTOFF - 40 * HOUR, true), match(CUTOFF + HOUR, true)];
   const summary = await summarize(fakeFaceit(1060, matches), store, 'Nihil-', 'u', 'today', NOW);
   assert.equal(summary.estimated, true);
   assert.equal(summary.eloChange, 29);
-  store.close();
 });
 
 test('a first lookup estimates the gain from results', async () => {
-  const played = new Store(':memory:', 15 * MINUTE);
+  const played = new Store(emptyDatabase(), 15 * MINUTE);
   const first = await summarize(fakeFaceit(1010, [match(NOW - HOUR)]), played, 'Nihil-', 'u', 'today', NOW);
   assert.equal(
     brief(first),
     '0W 1L, about -29, now 1010',
   );
-  played.close();
 
-  const idle = new Store(':memory:', 15 * MINUTE);
+  const idle = new Store(emptyDatabase(), 15 * MINUTE);
   const none = await summarize(fakeFaceit(1010, []), idle, 'Nihil-', 'u', 'today', NOW);
   assert.equal(brief(none), '0W 0L, 0, now 1010');
-  idle.close();
 });
 
 test('known players are found with the wrong capitals; unknown ones are not saved', async () => {
-  const store = new Store(':memory:', 15 * MINUTE);
+  const store = new Store(emptyDatabase(), 15 * MINUTE);
   const faceit = fakeFaceit(1010, []);
   await assert.rejects(summarize(faceit, store, 'nihil-', 'u', 'today', NOW), { kind: 'not-found' });
-  assert.equal(store.players().length, 0);
+  assert.deepEqual(await store.suggest('u', ''), []);
   await summarize(faceit, store, 'Nihil-', 'u', 'today', NOW);
   assert.equal((await summarize(faceit, store, 'nihil-', 'u', 'today', NOW)).nickname, 'Nihil-');
-  store.close();
 });
 
 test('week and month use their own start', async () => {
-  const store = new Store(':memory:', 15 * MINUTE);
-  store.recordElo({ ...me, elo: 1000 }, NOW - 8 * 24 * HOUR);
+  const store = new Store(emptyDatabase(), 15 * MINUTE);
+  await store.recordElo([{ player: { ...me, elo: 1000 }, at: NOW - 8 * 24 * HOUR }]);
   const matches = [match(NOW - 20 * 24 * HOUR), match(NOW - 3 * 24 * HOUR, true), match(NOW - HOUR, true)];
   const faceit = fakeFaceit(1050, matches);
   assert.equal(
@@ -115,53 +111,48 @@ test('week and month use their own start', async () => {
     brief(await summarize(faceit, store, 'Nihil-', 'u', 'month', NOW)),
     '2W 1L, about 21, now 1050',
   );
-  store.close();
 });
 
 test('week starts at midnight, whatever the time now', async () => {
-  const midnight = new Date(2026, 10, 27).getTime();
+  const midnight = Date.UTC(2026, 10, 26, 21);
   const faceit = fakeFaceit(1000, [match(midnight - 1), match(midnight), match(midnight + HOUR)]);
-  for (const now of [new Date(2026, 11, 4, 0, 1), new Date(2026, 11, 4, 23, 59)]) {
-    const store = new Store(':memory:', 15 * MINUTE);
-    const summary = await summarize(faceit, store, 'Nihil-', 'u', 'week', now.getTime());
+  for (const now of [Date.UTC(2026, 11, 3, 21, 1), Date.UTC(2026, 11, 4, 20, 59)]) {
+    const store = new Store(emptyDatabase(), 15 * MINUTE);
+    const summary = await summarize(faceit, store, 'Nihil-', 'u', 'week', now);
     assert.equal(summary.matches.length, 2);
-    store.close();
   }
 });
 
 test('last 30 matches counts exactly 30 and starts before the oldest one', async () => {
-  const store = new Store(':memory:', 15 * MINUTE);
+  const store = new Store(emptyDatabase(), 15 * MINUTE);
   const matches = Array.from({ length: 40 }, (_, i) => match(NOW - (i + 1) * 24 * HOUR, i % 3 === 0));
-  store.recordElo({ ...me, elo: 1200 }, NOW - 30.5 * 24 * HOUR);
+  await store.recordElo([{ player: { ...me, elo: 1200 }, at: NOW - 30.5 * 24 * HOUR }]);
   const summary = await summarize(fakeFaceit(1100, matches), store, 'Nihil-', 'u', 'matches30', NOW);
   assert.equal(
     brief(summary),
     '10W 20L, -100, now 1100',
   );
-  store.close();
 });
 
 test('last 30 matches works for players with few or no matches', async () => {
-  const store = new Store(':memory:', 15 * MINUTE);
+  const store = new Store(emptyDatabase(), 15 * MINUTE);
   const few = await summarize(fakeFaceit(1000, [match(NOW - HOUR)]), store, 'Nihil-', 'u', 'matches30', NOW);
   assert.equal(brief(few), '0W 1L, about -29, now 1000');
   const none = await summarize(fakeFaceit(1000, []), store, 'Nihil-', 'u', 'matches30', NOW);
   assert.equal(brief(none), '0W 0L, 0, now 1000');
-  store.close();
 });
 
 test('only matches from before tracking are estimated', async () => {
-  const store = new Store(':memory:', 15 * MINUTE);
-  store.recordElo({ ...me, elo: 1043 }, NOW - 24 * HOUR);
+  const store = new Store(emptyDatabase(), 15 * MINUTE);
+  await store.recordElo([{ player: { ...me, elo: 1043 }, at: NOW - 24 * HOUR }]);
   const matches = [match(NOW - 72 * HOUR), match(NOW - 48 * HOUR), match(NOW - HOUR, true)];
   const summary = await summarize(fakeFaceit(1077, matches), store, 'Nihil-', 'u', 'week', NOW);
   assert.equal(summary.eloChange, 34 - 2 * 29);
   assert.equal(summary.estimated, true);
-  store.close();
 });
 
 test('stats are added to their match, and the summary survives without them', async () => {
-  const store = new Store(':memory:', 15 * MINUTE);
+  const store = new Store(emptyDatabase(), 15 * MINUTE);
   const faceit = fakeFaceit(1000, [match(NOW - HOUR), match(NOW - 2 * HOUR)]);
   const summary = await summarize(faceit, store, 'Nihil-', 'u', 'today', NOW);
   assert.deepEqual(summary.matches.map((m) => m.games), [[game], []]);
@@ -169,5 +160,4 @@ test('stats are added to their match, and the summary survives without them', as
   faceit.games = () => Promise.reject(new FaceitError('unavailable', 'down'));
   const without = await summarize(faceit, store, 'Nihil-', 'u', 'today', NOW);
   assert.deepEqual(without.matches.map((m) => m.games), [[], []]);
-  store.close();
 });

@@ -1,0 +1,13 @@
+{
+  "name": "cs2-discord-bot",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Must match CHECK_INTERVAL in src/bot.ts.
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "cs2-discord-bot", "database_id": "cde212df-4bee-4f9d-b0b9-596c907b0ac5" },
+  ],
+  "observability": { "enabled": true },
+}
