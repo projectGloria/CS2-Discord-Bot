@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CAT_GIFS, summaryCards } from '../src/card.ts';
+import { summaryCards } from '../src/card.ts';
 import type { Game } from '../src/faceit.ts';
+import { CAT_GIFS } from '../src/format.ts';
 import type { Summary } from '../src/summary.ts';
 
 const icons = new Map([
@@ -19,6 +20,7 @@ const lost: Game = {
 };
 const won: Game = { ...lost, map: 'de_dust2', won: true, roundsWon: 13, rounds: 22, kills: 9, deaths: 15, adr: 102 };
 const base: Summary = {
+  playerId: 'a',
   nickname: 'a_b_',
   period: 'week',
   from: new Date(2026, 10, 27).getTime(),

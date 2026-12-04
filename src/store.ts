@@ -2,13 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Player } from './faceit.ts';
-
-/** A stretch of time during which every check returned the same Elo. Epoch milliseconds. */
-export interface EloSpan {
-  elo: number;
-  firstSeen: number;
-  lastSeen: number;
-}
+import type { EloSpan, SummaryStore } from './summary.ts';
 
 export interface KnownPlayer {
   id: string;
@@ -40,7 +34,7 @@ const SCHEMA = `
 
 const PLAYER_COLUMNS = 'id, nickname, tracked_since AS trackedSince';
 
-export class Store {
+export class Store implements SummaryStore {
   readonly #db: DatabaseSync;
   readonly #maxGap: number;
 

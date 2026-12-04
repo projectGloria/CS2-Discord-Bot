@@ -7,6 +7,7 @@ import {
   ThumbnailBuilder,
 } from 'discord.js';
 import type { Game } from './faceit.ts';
+import { CAT_GIFS, damagePerRound, dateRange, headshots, killsPerDeath, mapName, percent, shortDate } from './format.ts';
 import type { Icons } from './icons.ts';
 import { PERIODS, type Summary } from './summary.ts';
 
@@ -20,15 +21,6 @@ const MAX_MAPS = 8;
 const FIRST_CARD_MATCHES = 12;
 const MAX_MATCHES = 30;
 const NO_ICON = '🗺️';
-
-/** One of these laughs at anyone who lost Elo. Add or remove GIF links as you like. */
-export const CAT_GIFS = [
-  'https://media.giphy.com/media/2g6sCTsSoVuSfSxK4W/200.gif',
-  'https://media.giphy.com/media/LBb735fuQwRKAVzN23/200.gif',
-  'https://media.giphy.com/media/D3umcr3d38kLfCpfAL/200.gif',
-  'https://media.giphy.com/media/xkXd1o8jBkpcig5hNH/200.gif',
-  'https://media.giphy.com/media/CHBm6a9o3A1H4VSUoq/200.gif',
-];
 
 /** Discord can only color text inside an `ansi` code block. */
 const codeBlock = (text: string) => ['```ansi', text, '```'].join('\n');
@@ -57,30 +49,6 @@ function flag(country = ''): string {
   if (!/^[a-z]{2}$/i.test(country)) return '';
   return String.fromCodePoint(...[...country.toUpperCase()].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 65));
 }
-
-/** Such as "4 Dec". */
-const shortDate = (time: number) =>
-  new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(time).replace('Sept', 'Sep');
-
-/** Such as "27 Nov - 4 Dec", with years only when they differ. */
-function dateRange(from: number, to: number): string {
-  const sameYear = new Date(from).getFullYear() === new Date(to).getFullYear();
-  const format = new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: sameYear ? undefined : 'numeric',
-  });
-  const [start, end] = [format.format(from), format.format(to)];
-  return start === end ? start : `${start} - ${end}`;
-}
-
-const sum = (games: Game[], value: (game: Game) => number) => games.reduce((total, g) => total + value(g), 0);
-const killsPerDeath = (games: Game[]) =>
-  (sum(games, (g) => g.kills) / Math.max(1, sum(games, (g) => g.deaths))).toFixed(2);
-const damagePerRound = (games: Game[]) =>
-  Math.round(sum(games, (g) => g.adr * g.rounds) / Math.max(1, sum(games, (g) => g.rounds)));
-const percent = (part: number, whole: number) => `${Math.round((part / Math.max(1, whole)) * 100)}%`;
-const headshots = (games: Game[]) => percent(sum(games, (g) => g.headshots), sum(games, (g) => g.kills));
 
 /** Equal-width text, so the columns of different rows line up. Its spaces are ones Discord cannot collapse. */
 const row = (text: string) => `\`${text.replaceAll(' ', ' ')}\``;
@@ -173,15 +141,9 @@ function listTitle(title: string, list: 'maps' | 'matches', layout: Layout, icon
   return `${blank}${gap(layout.center - (TITLE_WIDTHS[title] ?? 0) / 2 - ICON_WIDTH)}**${title}**\n${line}`;
 }
 
-/** `de_dust2` becomes `Dust 2`, padded to the longest usual name. */
-function mapName(map: string): string {
-  const name = map.replace(/^[a-z]+_/, '').replace(/(\d+)$/, ' $1').replaceAll('_', ' ');
-  return `${name.charAt(0).toUpperCase()}${name.slice(1)}`.padEnd(8);
-}
-
-/** A map's name and its numbers, each ending where its column does. */
+/** A map's name, padded to the longest usual one, and its numbers, each ending where its column does. */
 const cells = (map: string, values: string[], columns: Columns) =>
-  values.reduce((text, value, i) => text + value.padStart((columns[i]?.[1] ?? 0) - text.length), mapName(map));
+  values.reduce((text, value, i) => text + value.padStart((columns[i]?.[1] ?? 0) - text.length), mapName(map).padEnd(8));
 
 /** A green or red round count and the opponent's, such as "8:13". Always equally wide. */
 function scoreText(g: Game, icons: Icons): string {

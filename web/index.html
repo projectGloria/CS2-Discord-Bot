@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Elo Check</title>
+    <meta name="description" content="Type a FACEIT nickname to see the CS2 Elo they won or lost lately.">
+    <meta name="theme-color" content="#1b2430">
+    <meta name="faceit-key" content="{{FACEIT_KEY}}">
+    <meta name="faceit-url" content="{{FACEIT_URL}}">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@700;900&family=Sofia+Sans:wght@400;700&display=swap">
+    <link rel="stylesheet" href="style.css">
+    <script type="module" src="web/main.js"></script>
+  </head>
+  <body class="home">
+    <div class="top">
+      <a class="site" href="./">Elo Check</a>
+      <form role="search">
+        <label for="player">Who are we checking?</label>
+        <div class="field">
+          <input id="player" name="player" type="text" placeholder="FACEIT nickname" maxlength="50" required
+            autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="search">
+          <button>Look up</button>
+        </div>
+      </form>
+      <p id="recent" class="players" hidden></p>
+    </div>
+    <main>
+      <div id="status" role="status"></div>
+      <div id="result"></div>
+      <noscript>This page needs JavaScript to ask FACEIT for the numbers.</noscript>
+    </main>
+    <footer>
+      Numbers come from the FACEIT Data API. Not affiliated with FACEIT or Valve.
+      <a href="https://github.com/projectGloria/CS2-Discord-Bot" target="_blank" rel="noopener">Also a Discord bot</a>
+    </footer>
+  </body>
+</html>

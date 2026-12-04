@@ -10,7 +10,9 @@
     "start": "node --env-file-if-exists=.env src/index.ts",
     "check": "node --env-file-if-exists=.env scripts/check-faceit.ts",
     "test": "node --test \"test/*.test.ts\"",
-    "typecheck": "tsc"
+    "web": "node --env-file-if-exists=.env scripts/serve-web.ts",
+    "build:web": "node --env-file-if-exists=.env scripts/build-web.ts",
+    "typecheck": "tsc && tsc -p web --noEmit"
   },
   "dependencies": {
     "discord.js": "^14.28.1"
