@@ -8,6 +8,9 @@ import { PERIODS, summarize, type PeriodName, type Summary } from './summary.ts'
 export const command = {
   name: 'faceit',
   description: "Summarize a player's recent CS2 matches",
+  // Only in servers that added the bot, not in direct messages.
+  integration_types: [0],
+  contexts: [0],
   options: [
     {
       type: 3,
@@ -20,7 +23,8 @@ export const command = {
     {
       type: 3,
       name: 'period',
-      description: 'Defaults to the last 24 hours',
+      description: 'Which matches to cover',
+      required: true,
       choices: Object.entries(PERIODS).map(([value, { label }]) => ({ name: label, value })),
     },
   ],

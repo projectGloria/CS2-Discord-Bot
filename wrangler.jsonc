@@ -9,5 +9,8 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "cs2-discord-bot", "database_id": "cde212df-4bee-4f9d-b0b9-596c907b0ac5" },
   ],
+  // Keeps the bot online in Discord. See src/presence.ts.
+  "durable_objects": { "bindings": [{ "name": "PRESENCE", "class_name": "Presence" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Presence"] }],
   "observability": { "enabled": true },
 }

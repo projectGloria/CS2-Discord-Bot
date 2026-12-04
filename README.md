@@ -1,6 +1,6 @@
 # CS2 Discord Bot
 
-Type `/faceit`, press Tab, and pick a FACEIT nickname:
+Type `/faceit`, press Tab, then pick a FACEIT nickname and a period:
 
 > **Nihil-**
 > 🇪🇪 EU, level 4, **1010**
@@ -18,7 +18,7 @@ Anyone who lost Elo also gets a random laughing cat. The GIF links are in `CAT_G
 
 It lists up to 30 matches with the score, kills/deaths/assists, K/D and ADR. Click a match to open it on FACEIT. With more than 10, the card is wider: it also adds up each map, and shows each match's headshots and date. Wide cards may not fit on a phone. With more than 12, the rest are on a second card below, because Discord limits the text in one message.
 
-Names you looked up recently are suggested first. It covers the last 24 hours unless you also pick a `period`:
+Names you looked up recently are suggested first. The periods are:
 
 - last 24 hours
 - last 7 days
@@ -32,39 +32,41 @@ The 7 and 30 day periods start at midnight, Istanbul time. To change that, edit 
 The bot runs on [Cloudflare Workers](https://workers.cloudflare.com), so your PC can be off. The free plan is enough. You need a Cloudflare account, and [Node.js](https://nodejs.org) 24 or newer for the setup.
 
 1. **Create the bot.** At [discord.com/developers](https://discord.com/developers/applications), click **New Application**. Under **Bot**, click **Reset Token** and copy the token.
-2. **Invite it.** Under **OAuth2 > URL Generator**, tick `bot` and `applications.commands`. Open the generated link and choose your server. It needs no extra permissions, but it only appears in the member list of channels it can view.
-3. **Get your server ID.** In Discord, turn on **Settings > Advanced > Developer Mode**, then right-click your server and choose **Copy Server ID**.
-4. **Get a FACEIT key.** At [developers.faceit.com](https://developers.faceit.com), create an app, then create a **server-side** API key.
-5. **Fill in `.env`.** Copy `.env.example` to `.env` and paste in the three values. Keep this file private: anyone with the token controls your bot.
-6. **Install, and log in to Cloudflare.**
+2. **Invite it.** Under **OAuth2 > URL Generator**, tick `bot` and `applications.commands`, then **View Channels** below. Open the generated link and choose your server. Anyone else can add the bot with the same link, and `/faceit` works in every server that has it. Without **View Channels**, the bot may be missing from the member list.
+3. **Get a FACEIT key.** At [developers.faceit.com](https://developers.faceit.com), create an app, then create a **server-side** API key.
+4. **Fill in `.env`.** Copy `.env.example` to `.env` and paste in the two values. Keep this file private: anyone with the token controls your bot.
+5. **Install, and log in to Cloudflare.**
 
    ```powershell
    npm install
    npx wrangler@4 login
    ```
 
-7. **Create the database.** Put the `database_id` that the first command prints in `wrangler.jsonc`, then run the second.
+6. **Create the database.** Put the `database_id` that the first command prints in `wrangler.jsonc`, then run the second.
 
    ```powershell
    npx wrangler@4 d1 create cs2-discord-bot
    npx wrangler@4 d1 migrations apply cs2-discord-bot --remote
    ```
 
-8. **Put the bot online.** The second command prints its address, which ends in `workers.dev`. The third asks for the FACEIT key, which Cloudflare then stores as a secret.
+7. **Put the bot online.** The second command prints its address, which ends in `workers.dev`. The last two ask for the FACEIT key and the Discord token, which Cloudflare then stores as secrets.
 
    ```powershell
    npm run setup
    npm run deploy
    npx wrangler@4 secret put FACEIT_API_KEY
+   npx wrangler@4 secret put DISCORD_TOKEN
    ```
 
-9. **Give Discord the address.** Use the one from step 8:
+8. **Give Discord the address.** Use the one from step 7:
 
    ```powershell
    npm run setup -- https://cs2-discord-bot.example.workers.dev
    ```
 
-The bot may look offline in the member list, but `/faceit` works.
+The bot shows as online within about 5 minutes. `/faceit` works even when it looks offline.
+
+To look online, it stays connected to Discord from a Cloudflare Durable Object, which uses about 85% of the free plan's daily allowance for those. After a deploy it may look offline for a few minutes. To change the status under its name, edit `STATUS` in `src/presence.ts`. If you reset the Discord token, update it in `.env` and run the last command of step 7 again.
 
 To test only the FACEIT key, run `npm run check -- Nihil-`.
 

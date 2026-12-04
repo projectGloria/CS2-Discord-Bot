@@ -5,9 +5,9 @@ import { join, parse } from 'node:path';
 import { command } from '../src/command.ts';
 
 const ROOT = join(import.meta.dirname, '..');
-const { DISCORD_TOKEN, DISCORD_GUILD_ID } = process.env;
-if (!DISCORD_TOKEN || !DISCORD_GUILD_ID) {
-  console.error('Set DISCORD_TOKEN and DISCORD_GUILD_ID in .env. See README.md for where to find them.');
+const { DISCORD_TOKEN } = process.env;
+if (!DISCORD_TOKEN) {
+  console.error('Set DISCORD_TOKEN in .env. See README.md for where to find it.');
   process.exit(1);
 }
 
@@ -27,8 +27,8 @@ async function discord<T>(method: string, path: string, body?: unknown): Promise
 }
 
 const app = await discord<{ id: string; name: string; verify_key: string }>('GET', '/applications/@me');
-await discord('PUT', `/applications/${app.id}/guilds/${DISCORD_GUILD_ID}/commands`, [command]);
-console.log(`Registered /${command.name} for ${app.name}.`);
+await discord('PUT', `/applications/${app.id}/commands`, [command]);
+console.log(`Registered /${command.name} for ${app.name}, in every server that has it.`);
 
 const uploaded = await discord<{ items: { id: string; name: string }[] }>('GET', `/applications/${app.id}/emojis`);
 const known = new Map(uploaded.items.map(({ name, id }) => [name, id]));
