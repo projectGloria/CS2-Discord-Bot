@@ -75,11 +75,30 @@ npm run web
 
 To put it online (once):
 
-1. At [developers.faceit.com](https://developers.faceit.com), create a **client-side** API key. Everyone who opens the page can read this key, so never use the bot's server-side key here.
-2. On GitHub, under **Settings > Secrets and variables > Actions**, add it as a repository secret named `FACEIT_CLIENT_KEY`.
-3. Under **Settings > Pages**, set **Source** to **GitHub Actions**.
+Everyone can read what is in a webpage, so the FACEIT key cannot be in it. Instead, the page asks a small relay (`relay/relay.ts`), which adds the key and asks FACEIT. The relay runs on Cloudflare's free plan and only answers this page.
 
-After that, every push to `main` updates the page.
+1. Create a free [Cloudflare](https://dash.cloudflare.com/sign-up) account and log in from this folder:
+
+   ```powershell
+   npx wrangler@4 login
+   ```
+
+2. Put the relay online. Repeat this after changing anything in `relay/`:
+
+   ```powershell
+   npx wrangler@4 deploy --config relay/wrangler.jsonc
+   ```
+
+3. Store the key. Paste the same FACEIT key as in `.env` when asked:
+
+   ```powershell
+   npx wrangler@4 secret put FACEIT_API_KEY --config relay/wrangler.jsonc
+   ```
+
+4. On GitHub, under **Settings > Secrets and variables > Actions > Variables**, add the address it printed (`https://elo-check-relay.….workers.dev`) as `FACEIT_RELAY_URL`.
+5. Under **Settings > Pages**, set **Source** to **GitHub Actions**.
+
+After that, every push to `main` updates the page. If the page gets another address, change `PAGE_ORIGIN` in `relay/relay.ts`.
 
 ## Keeping it running
 

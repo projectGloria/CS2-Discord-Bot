@@ -25,7 +25,7 @@ jobs:
       - run: npm test
       - run: npm run build:web
         env:
-          FACEIT_CLIENT_KEY: ${{ secrets.FACEIT_CLIENT_KEY }}
+          FACEIT_RELAY_URL: ${{ vars.FACEIT_RELAY_URL }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

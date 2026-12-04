@@ -1,0 +1,9 @@
+{
+  "name": "elo-check-relay",
+  "main": "worker.ts",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Per visitor and minute. The longest period needs about 25 requests.
+  "ratelimits": [{ "name": "VISITOR_LIMIT", "namespace_id": "1001", "simple": { "limit": 120, "period": 60 } }]
+}

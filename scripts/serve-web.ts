@@ -1,8 +1,9 @@
 // Runs the webpage on this computer only. Usage: npm run web
-// Requests to FACEIT go through this server, so the bot's private key never reaches the page.
+// Requests to FACEIT go through the relay, as they do online, but the relay runs here too.
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, sep } from 'node:path';
+import { PAGE_ORIGIN, relay } from '../relay/relay.ts';
 import { buildWeb, DIST } from './build-web.ts';
 
 const PORT = 4173;
@@ -21,15 +22,16 @@ if (!key) {
   console.error('Set FACEIT_API_KEY in .env first. See README.md.');
   process.exit(1);
 }
-await buildWeb('local', API);
+await buildWeb(API);
 
 const server = createServer(async (request, response) => {
   const url = new URL(request.url ?? '/', 'http://localhost');
   const forFaceit = url.pathname.startsWith(`${API}/`);
   try {
     if (forFaceit) {
-      const target = `https://open.faceit.com/data/v4${url.pathname.slice(API.length)}${url.search}`;
-      const answer = await fetch(target, { headers: { Authorization: `Bearer ${key}` } });
+      const path = `${url.pathname.slice(API.length)}${url.search}`;
+      const asked = new Request(`http://localhost${path}`, { headers: { Origin: PAGE_ORIGIN } });
+      const answer = await relay(asked, { FACEIT_API_KEY: key });
       response.writeHead(answer.status, { 'Content-Type': 'application/json' }).end(await answer.text());
       return;
     }

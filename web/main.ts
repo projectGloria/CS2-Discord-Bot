@@ -22,7 +22,7 @@ function browserStorage(): Storage | undefined {
   }
 }
 
-const faceit = new Faceit(setting('faceit-key'), undefined, setting('faceit-url'));
+const faceit = new Faceit('', undefined, setting('faceit-url'));
 const store = new BrowserStore(browserStorage());
 const matchPopup = new MatchPopup(faceit);
 const form = document.querySelector('form')!;

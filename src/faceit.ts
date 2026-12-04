@@ -255,6 +255,7 @@ export class Faceit {
   readonly #fetch: typeof fetch;
   readonly #baseUrl: string;
 
+  /** Leave `apiKey` empty when `baseUrl` adds it. */
   constructor(
     apiKey: string,
     // Browsers refuse to run fetch as a method of another object.
@@ -359,7 +360,7 @@ export class Faceit {
     let response: Response;
     try {
       response = await this.#fetch(url, {
-        headers: { Authorization: `Bearer ${this.#apiKey}`, Accept: 'application/json' },
+        headers: { Accept: 'application/json', ...(this.#apiKey && { Authorization: `Bearer ${this.#apiKey}` }) },
         signal: AbortSignal.timeout(10_000),
       });
       if (response.ok) return (await response.json()) as T;
