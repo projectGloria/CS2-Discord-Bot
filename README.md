@@ -14,7 +14,7 @@ Type `/faceit`, press Tab, and pick a FACEIT nickname:
 > 🟩 13:9 `Dust 2    19/15/3 1.27   92`
 > ...
 
-Anyone who lost Elo also gets a random laughing cat. The GIF links are in `CAT_GIFS` in `src/format.ts`.
+Anyone who lost Elo also gets a random laughing cat. The GIF links are in `CAT_GIFS` in `src/card.ts`.
 
 It lists up to 30 matches with the score, kills/deaths/assists, K/D and ADR. Click a match to open it on FACEIT. With more than 10, the card is wider: it also adds up each map, and shows each match's headshots and date. Wide cards may not fit on a phone. With more than 12, the rest are on a second card below, because Discord limits the text in one message.
 
@@ -57,48 +57,7 @@ FACEIT's official API gives only a player's current Elo, so the bot saves it eve
 
 Saved data is in `data/bot.db`.
 
-## Webpage
-
-The same numbers, without Discord: type a nickname at [projectgloria.github.io/CS2-Discord-Bot](https://projectgloria.github.io/CS2-Discord-Bot/). It does not need the bot to be running. Links such as `?player=Nihil-&period=week` can be shared.
-
-The page does not see the Elo the bot saved. It remembers Elo in each visitor's own browser, at every lookup, and estimates the rest.
-
-Click a match to see everyone's stats.
-
-Friends' pictures appear next to the maps they played together. To change who counts as a friend, edit the FACEIT player IDs in `web/friends.ts`.
-
-To try it on your own computer, with the key already in `.env`:
-
-```powershell
-npm run web
-```
-
-To put it online (once):
-
-Everyone can read what is in a webpage, so the FACEIT key cannot be in it. Instead, the page asks a small relay (`relay/relay.ts`), which adds the key and asks FACEIT. The relay runs on Cloudflare's free plan and only answers this page.
-
-1. Create a free [Cloudflare](https://dash.cloudflare.com/sign-up) account and log in from this folder:
-
-   ```powershell
-   npx wrangler@4 login
-   ```
-
-2. Put the relay online. Repeat this after changing anything in `relay/`:
-
-   ```powershell
-   npx wrangler@4 deploy --config relay/wrangler.jsonc
-   ```
-
-3. Store the key. Paste the same FACEIT key as in `.env` when asked:
-
-   ```powershell
-   npx wrangler@4 secret put FACEIT_API_KEY --config relay/wrangler.jsonc
-   ```
-
-4. On GitHub, under **Settings > Secrets and variables > Actions > Variables**, add the address it printed (`https://elo-check-relay.….workers.dev`) as `FACEIT_RELAY_URL`.
-5. Under **Settings > Pages**, set **Source** to **GitHub Actions**.
-
-After that, every push to `main` updates the page. If the page gets another address, change `PAGE_ORIGIN` in `relay/relay.ts`.
+There is also a website that shows similar numbers: [cs2.projectgloria.online](https://cs2.projectgloria.online). It is a [separate project](https://github.com/projectGloria/cs2Stats).
 
 ## Keeping it running
 
@@ -119,6 +78,6 @@ npm run typecheck
 
 ## Icons
 
-On first start, the bot adds the pictures in `assets/maps`, `assets/score`, `assets/levels` and `assets/elo` to its own Discord application as emojis. To add a map, put a PNG named after it in `assets/maps`, such as `de_train.png`, and restart the bot. Maps without a picture show only their name. For the webpage, also add the map to `MAP_ICONS` in `web/view.ts`. `blank.png` is an invisible spacer that helps place the list titles.
+On first start, the bot adds the pictures in `assets/maps`, `assets/score`, `assets/levels` and `assets/elo` to its own Discord application as emojis. To add a map, put a PNG named after it in `assets/maps`, such as `de_train.png`, and restart the bot. Maps without a picture show only their name. `blank.png` is an invisible spacer that helps place the list titles.
 
-The win, loss, score and Elo icons are our own. The level icons are FACEIT's artwork, with a white number. The map icons are Valve's artwork from Counter-Strike 2, taken from [MurkyYT/cs2-map-icons](https://github.com/MurkyYT/cs2-map-icons). The Steam and FACEIT logos in `assets/links` are from [Simple Icons](https://simpleicons.org).
+The win, loss, score and Elo icons are our own. The level icons are FACEIT's artwork, with a white number. The map icons are Valve's artwork from Counter-Strike 2, taken from [MurkyYT/cs2-map-icons](https://github.com/MurkyYT/cs2-map-icons).

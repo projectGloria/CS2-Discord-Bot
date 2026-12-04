@@ -1,23 +1,8 @@
 import { FaceitError, type Faceit, type Game, type Match, type Player } from './faceit.ts';
+import type { EloSpan, Store } from './store.ts';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
-
-/** A stretch of time during which every check returned the same Elo. Epoch milliseconds. */
-export interface EloSpan {
-  elo: number;
-  firstSeen: number;
-  lastSeen: number;
-}
-
-/** What a summary needs to remember. The bot keeps it in a database, the webpage in the browser. */
-export interface SummaryStore {
-  recordElo(player: Player, now: number): void;
-  recordLookup(userId: string, playerId: string, now: number): void;
-  playerByNickname(nickname: string, options: { ignoreCase: boolean }): { id: string } | undefined;
-  /** The last span starting at or before `time`, and the first one starting after it. */
-  spansAround(playerId: string, time: number): { before?: EloSpan; after?: EloSpan };
-}
 
 /** `days` starts at midnight that many days ago, so matches do not drop out one by one during the day. */
 type Period = { label: string } & ({ duration: number } | { days: number } | { matches: number });
@@ -36,10 +21,9 @@ const MATCH_MARGIN = 6 * HOUR;
 /** Saved Elo older than this is not worth fetching a long match history to verify. */
 const MAX_LOOKBACK = 14 * DAY;
 /** Average Elo won or lost per match, measured over 90 matches of three players in Nov 2026. */
-export const TYPICAL_ELO_PER_MATCH = 29;
+const TYPICAL_ELO_PER_MATCH = 29;
 
 export interface Summary {
-  playerId: string;
   nickname: string;
   period: PeriodName;
   /** Start and end of the period. */
@@ -50,9 +34,8 @@ export interface Summary {
   country?: string;
   region?: string;
   avatar?: string;
-  steamId?: string;
   /** Newest first. `games` is empty when FACEIT has no stats for the match. */
-  matches: (Match & { games: Game[] })[];
+  matches: { id: string; finishedAt: number; won: boolean; games: Game[] }[];
   eloChange: number;
   /** True when part of eloChange is worked out from results, because Elo was not saved yet. */
   estimated: boolean;
@@ -75,7 +58,7 @@ export function eloAt(
   return undefined;
 }
 
-async function findPlayer(faceit: Faceit, store: SummaryStore, nickname: string): Promise<Player> {
+async function findPlayer(faceit: Faceit, store: Store, nickname: string): Promise<Player> {
   const known = store.playerByNickname(nickname, { ignoreCase: false });
   if (known) return faceit.playerById(known.id);
   try {
@@ -102,7 +85,7 @@ async function findGames(faceit: Faceit, playerId: string, from: number, to: num
 /** Looks a player up, starts tracking them, and summarizes the chosen period. */
 export async function summarize(
   faceit: Faceit,
-  store: SummaryStore,
+  store: Store,
   nickname: string,
   userId: string,
   periodName: PeriodName = 'today',
@@ -136,7 +119,6 @@ export async function summarize(
   const games = recent.length > 0 ? await findGames(faceit, player.id, cutoff - MATCH_MARGIN, now) : new Map<string, Game[]>();
   const startElo = eloAt(cutoff, spans, matches);
   return {
-    playerId: player.id,
     nickname: player.nickname,
     period: periodName,
     from: cutoff + 1,
@@ -146,7 +128,6 @@ export async function summarize(
     country: player.country,
     region: player.region,
     avatar: player.avatar,
-    steamId: player.steamId,
     matches: recent.map((m) => ({ ...m, games: games.get(m.id) ?? [] })),
     eloChange: player.elo - (startElo ?? estimateStartElo(spans.after ?? { elo: player.elo, firstSeen: now }, recent)),
     estimated: startElo === undefined,

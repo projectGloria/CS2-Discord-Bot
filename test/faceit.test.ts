@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Faceit, FaceitError, parseMatch, parseMatchDetails, type RawMatch } from '../src/faceit.ts';
+import { Faceit, FaceitError, parseMatch, type RawMatch } from '../src/faceit.ts';
 
 const raw = (winner: string, overrides: Partial<RawMatch> = {}): RawMatch => ({
   match_id: 'm1',
@@ -12,24 +12,6 @@ const raw = (winner: string, overrides: Partial<RawMatch> = {}): RawMatch => ({
     faction2: { players: [{ player_id: 'them' }] },
   },
   ...overrides,
-});
-
-test('a match lists the player\'s own teammates', () => {
-  const players = [{ player_id: 'me' }, { player_id: 'a', nickname: 'A', avatar: 'https://a/a.jpg' }, { player_id: 'b', nickname: 'B', avatar: '' }];
-  const match = parseMatch(
-    {
-      match_id: '1',
-      status: 'finished',
-      finished_at: 1,
-      results: { winner: 'x' },
-      teams: { x: { players }, y: { players: [{ player_id: 'c', nickname: 'C' }] } },
-    },
-    'me',
-  );
-  assert.deepEqual(match?.teammates, [
-    { id: 'a', nickname: 'A', avatar: 'https://a/a.jpg' },
-    { id: 'b', nickname: 'B', avatar: undefined },
-  ]);
 });
 
 test('win or loss is read from the faction the player was on', () => {
@@ -80,35 +62,6 @@ test('failures become typed errors', async () => {
   assert.equal(await kindFor(status(503)), 'unavailable');
   assert.equal(await kindFor(() => Promise.reject(new TypeError('offline'))), 'unavailable');
   assert.equal(await kindFor(async () => Response.json({ player_id: '1', nickname: 'x' })), 'no-cs2');
-});
-
-test('match details combine the room with the stats', () => {
-  const details = parseMatchDetails(
-    {
-      started_at: 1,
-      teams: { faction1: { faction_id: 't', stats: { rating: 1190 }, roster: [{ player_id: 'a', avatar: '', game_skill_level: 5 }] } },
-    },
-    {
-      rounds: [
-        {
-          round_stats: { Map: 'de_cache' },
-          teams: [
-            {
-              team_id: 't',
-              team_stats: { Team: 'team_A', 'Final Score': '13', 'Team Win': '1' },
-              players: [{ player_id: 'a', nickname: 'A', player_stats: { Kills: '8', 'Triple Kills': '1', 'Penta Kills': '1', '1v1Wins': '1', '1v1Count': '2' } }],
-            },
-          ],
-        },
-      ],
-    },
-  );
-  assert.equal(details.startedAt, 1000);
-  const team = details.maps[0]?.teams[0];
-  assert.deepEqual([team?.averageElo, team?.won, team?.score, team?.overtime], [1190, true, 13, 0]);
-  const player = team?.players[0];
-  assert.deepEqual([player?.level, player?.avatar, player?.kills, player?.multiKills], [5, undefined, 8, 2]);
-  assert.deepEqual([player?.clutchesWon, player?.clutches, player?.deaths], [1, 2, 0]);
 });
 
 test('match stats are read from text and grouped by match', async () => {
